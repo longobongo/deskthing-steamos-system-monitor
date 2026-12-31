@@ -88,9 +88,10 @@ To release: bump `version` in `deskthing/manifest.json` and `package.json`, then
 
 ## Contributors
 
-- **CutSmokey**: author
-- **Mohammed Bushnaq** ([@mohdbushnaq](https://github.com/mohdbushnaq)): contributor
+- **CutSmokey**: author of the original System Monitor
+- **Mohammed Bushnaq** ([@mohdbushnaq](https://github.com/mohdbushnaq)): contributor to the original
+- **longobongo** ([@longobongo](https://github.com/longobongo)): maintainer of this SteamOS fork
 
 ## License
 
-MIT © CutSmokey
+MIT © CutSmokey, with SteamOS changes © longobongo. The bundled fonts (Inter, Outfit and Plus Jakarta Sans) use the SIL Open Font License. All licences are included in the packaged app.

@@ -13,7 +13,7 @@
     11
   ],
   "description": "SteamOS & AMD APU fork of DeskThing System Monitor: reads k10temp Tctl, amdgpu VRAM/power, steamdeck_hwmon fans, /proc/net/dev network speeds, and /home NVMe storage.",
-  "author": "CutSmokey",
+  "author": "longobongo (original by CutSmokey)",
   "platforms": [
     "windows",
     "mac",

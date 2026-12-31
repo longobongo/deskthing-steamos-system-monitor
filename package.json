@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "prebuild": "node scripts/copy-licenses.mjs",
     "build": "npx @deskthing/cli package",
     "test": "node --test server/*.test.ts"
   },
@@ -30,9 +31,12 @@
     "type": "git",
     "url": "https://github.com/longobongo/deskthing-steamos-system-monitor.git"
   },
-  "author": "CutSmokey",
+  "author": "longobongo (https://github.com/longobongo)",
   "license": "MIT",
   "contributors": [
+    {
+      "name": "CutSmokey"
+    },
     {
       "name": "Mohammed Bushnaq",
       "email": "30367911+mohdbushnaq@users.noreply.github.com",
