@@ -20,6 +20,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # A failing test stops the job here, so nothing is built or published.
+      - run: npm test
       - run: npm run build
       - name: Publish release for the manifest version
         env:
@@ -32,5 +34,5 @@ jobs:
           fi
           gh release create "$tag" dist/sysmon-*.zip dist/latest.json \
             --target "${GITHUB_SHA}" \
-            --title "System Monitor $tag" \
+            --title "System Monitor (SteamOS) $tag" \
             --notes-file .github/release-notes.md

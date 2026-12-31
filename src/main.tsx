@@ -4,6 +4,8 @@ import { DeskThing } from '@deskthing/client'
 import '@fontsource-variable/outfit'
 import '@fontsource-variable/inter'
 import './index.css'
+import { clockParts } from './clock'
+import { diskHeading, diskSize } from './diskName'
 import manifest from '../deskthing/manifest.json'
 
 type Cfg = {
@@ -13,7 +15,7 @@ type Cfg = {
   showCores: boolean
   showCpuName: boolean
   cpuChip: 'speed' | 'temp' | 'off'
-  theme: 'dark' | 'light' | 'auto'
+  theme: 'dark' | 'light' | 'auto' | 'steam'
   dayStart: number
   nightStart: number
   textScale: number
@@ -21,6 +23,7 @@ type Cfg = {
   graphScale: number
   accent: string
   clock24: boolean
+  showSeconds: boolean
   claudeWindows: string[]
   tapToChange: boolean
   tileOptions?: { label: string; value: string }[]
@@ -41,7 +44,7 @@ type Stats = {
   netPeriod?: string
   inst?: number
   claude: { windows: { key: string; label: string; pct: number; resetsAt: string | null }[]; error: string | null } | null
-  disks: Record<string, { used: number; total: number }>
+  disks: Record<string, { used: number; total: number; name?: string }>
   hw: {
     cpuTemp: number | null
     cpuTempSource: string | null
@@ -71,6 +74,7 @@ const DEFAULT_CFG: Cfg = {
   graphScale: 160,
   accent: '#4fc3f7',
   clock24: false,
+  showSeconds: false,
   claudeWindows: ['session', 'weekly', 'model'],
   tapToChange: true,
   tempUnit: 'C',
@@ -79,6 +83,9 @@ const DEFAULT_CFG: Cfg = {
   hot: 85,
   tempWarn: 80
 }
+
+// Used until you pick your own accent. The default sky-blue is too pale on white, so the light theme gets a deeper blue.
+const DEFAULT_ACCENT = { dark: DEFAULT_CFG.accent, light: '#0284c7', steam: '#66c0f4' }
 
 // ---------------------------------------------------------------- transport
 // On the Car Thing data comes through DeskThing; in the 3D preview page it streams from the app's own server.
@@ -158,7 +165,8 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 // Text that scales to fill its box (uses SVG so it works on the Car Thing's older browser)
-function FitText({ text, className, deps }: { text: string; className?: string; deps?: unknown }) {
+// The optional suffix (AM/PM) is drawn small, level with the top of the text, and scales with it
+function FitText({ text, suffix, className, deps }: { text: string; suffix?: string; className?: string; deps?: unknown }) {
   const ref = useRef<SVGTextElement>(null)
   const [box, setBox] = useState('0 0 100 30')
   useLayoutEffect(() => {
@@ -171,11 +179,16 @@ function FitText({ text, className, deps }: { text: string; className?: string; 
     measure()
     const fonts = (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts
     fonts?.ready.then(measure)
-  }, [text.length, deps])
+  }, [text.length, suffix, deps])
   return (
     <svg className={`fit ${className ?? ''}`} viewBox={box} preserveAspectRatio="xMidYMid meet">
       <text ref={ref} x="0" y="0">
         {text}
+        {suffix && (
+          <tspan className="fit-suffix" dx="12" dy="-52">
+            {suffix}
+          </tspan>
+        )}
       </text>
     </svg>
   )
@@ -408,23 +421,17 @@ function App() {
       )
 
     if (kind === 'clock') {
-      let h = pc.getUTCHours()
-      let suffix = ''
-      if (!cfg.clock24) {
-        suffix = h >= 12 ? 'PM' : 'AM'
-        h = h % 12 || 12
-      }
-      const hh = cfg.clock24 ? String(h).padStart(2, '0') : String(h)
-      const mm = String(pc.getUTCMinutes()).padStart(2, '0')
-      const ss = String(pc.getUTCSeconds()).padStart(2, '0')
+      const { time, seconds, suffix } = clockParts(pc, cfg)
       return (
         <div className="tile clock" key={key}>
           <div className="clock-time">
-            <FitText className="clock-main" text={`${hh}:${mm}`} deps={cfg.clock24} />
-            <div className="clock-side">
-              <span className="clock-sec">{ss}</span>
-              {suffix && <span className="clock-ampm">{suffix}</span>}
-            </div>
+            <FitText className="clock-main" text={time} suffix={seconds ? '' : suffix} deps={cfg.clock24} />
+            {seconds && (
+              <div className="clock-side">
+                <span className="clock-sec">{seconds}</span>
+                {suffix && <span className="clock-ampm">{suffix}</span>}
+              </div>
+            )}
           </div>
           <div className="clock-date">
             <span className="day">{DAYS[pc.getUTCDay()]}</span>
@@ -442,7 +449,7 @@ function App() {
     }
 
     if (kind === 'gpu') {
-      if (!st.gpu) return <Missing key={key} label="GPU" icon="▣" why="No NVIDIA GPU found" />
+      if (!st.gpu) return <Missing key={key} label="GPU" icon="▣" why="No AMD/NVIDIA GPU found" />
       return (
         <div className="tile" key={key}>
           <Head label="GPU" icon="▣" right={st.gpu.name} />
@@ -464,7 +471,7 @@ function App() {
     }
 
     if (kind === 'vram') {
-      if (!st.gpu) return <Missing key={key} label="VRAM" icon="▣" why="No NVIDIA GPU found" />
+      if (!st.gpu) return <Missing key={key} label="VRAM" icon="▣" why="No AMD/NVIDIA GPU found" />
       const v = pct(st.gpu.memUsed, st.gpu.memTotal)
       return <RingTile key={key} label="VRAM" icon="▣" right={`${gb(st.gpu.memTotal)} GB`} value={gb(st.gpu.memUsed)} unit="GB" sub={`${v}%`} load={v} />
     }
@@ -473,14 +480,14 @@ function App() {
       const c = st.hw?.cpuTemp
       if (c == null)
         return (
-          <Missing key={key} label="CPU temp" icon="✦" why="Not available. Run LibreHardwareMonitor with its web server on, or pick another source in settings." />
+          <Missing key={key} label="CPU temp" icon="✦" why="CPU temperature sensor not found" />
         )
       return (
         <div className="tile" key={key}>
           <Head
             label="CPU temp"
             icon="✦"
-            right={st.hw.cpuTempStuck ? 'not live' : st.hw.cpuTempSource === 'LibreHardwareMonitor' ? 'LHM' : st.hw.cpuTempSource ? 'Windows' : undefined}
+            right={st.hw.cpuTempStuck ? 'not live' : st.hw.cpuTempSource === 'LibreHardwareMonitor' ? 'LHM' : st.hw.cpuTempSource?.endsWith('Tctl') ? 'Tctl' : st.hw.cpuTempSource ? 'Windows' : undefined}
           />
           <div className="big">
             <span style={{ color: tempTone(c) }}>{temp(c)}</span>
@@ -495,10 +502,10 @@ function App() {
     if (kind.startsWith('disk:')) {
       const d = kind.slice(5)
       const disk = st.disks?.[d]
-      const name = d === '/' ? 'Disk /' : `Disk ${d}:`
+      const name = disk?.name ?? diskHeading(d)
       if (!disk) return <Missing key={key} label={name} icon="◍" why="Drive not found" />
       const u = pct(disk.used, disk.total)
-      return <RingTile key={key} label={name} icon="◍" right={`${gb(disk.total)} GB`} value={gb(disk.used)} unit="GB" sub={`${u}%`} load={u} />
+      return <RingTile key={key} label={name} icon="◍" right={diskSize(disk.total)} value={gb(disk.used)} unit="GB" sub={`${u}%`} load={u} />
     }
 
     if (kind === 'net') {
@@ -533,7 +540,7 @@ function App() {
 
     if (kind === 'fans') {
       const fans = st.hw?.fans ?? []
-      if (!fans.length) return <Missing key={key} label="Fans" icon="✲" why="Needs LibreHardwareMonitor running with its web server on" />
+      if (!fans.length) return <Missing key={key} label="Fans" icon="✲" why="Sensor unavailable on Linux hwmon" />
       return (
         <div className="tile" key={key}>
           <Head label="Fans" icon="✲" />
@@ -553,7 +560,7 @@ function App() {
     if (kind === 'cpuPower') {
       const { cpuPower, cpuClock } = st.hw ?? {}
       if (cpuPower == null && cpuClock == null)
-        return <Missing key={key} label="CPU power" icon="ϟ" why="Needs LibreHardwareMonitor running with its web server on" />
+        return <Missing key={key} label="CPU power" icon="ϟ" why="Sensor unavailable on Linux hwmon" />
       return (
         <div className="tile" key={key}>
           <Head label="CPU power" icon="ϟ" />
@@ -634,7 +641,7 @@ function App() {
     if (kind === 'uptime') {
       return (
         <div className="tile" key={key}>
-          <Head label="This PC" icon="⌂" />
+          <Head label="SM" icon="⌂" />
           <div className="big mid">{st.host}</div>
           <div className="sub">up {upFor(st.uptime)}</div>
         </div>
@@ -645,8 +652,7 @@ function App() {
   }
 
   const style = {
-    // the default sky-blue is too pale on white, so the light theme uses a deeper blue unless you picked your own
-    ['--accent' as string]: theme === 'light' && cfg.accent.toLowerCase() === DEFAULT_CFG.accent ? '#0284c7' : cfg.accent,
+    ['--accent' as string]: cfg.accent.toLowerCase() === DEFAULT_CFG.accent ? DEFAULT_ACCENT[theme] : cfg.accent,
     ['--ts' as string]: String(cfg.textScale / 100),
     ['--ns' as string]: String(cfg.numberScale / 100),
     ['--gs' as string]: String(cfg.graphScale / 100),

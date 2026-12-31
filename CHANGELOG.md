@@ -1,5 +1,17 @@
 # Changelog
 
+## SteamOS 1.0.0
+First version of the SteamOS fork, based on System Monitor 2.0.1. It has its own app ID, `sysmon-steamos`.
+- Reads AMD GPU, CPU temperature and clock, system fan, network and disks directly from SteamOS.
+- New Steam Machine theme.
+- SD cards and USB drives appear in the tile picker as soon as they are plugged in.
+- Network totals count from the last boot. CPU power shows "—", because SteamOS doesn't let apps read it.
+- Claude sign-in details are no longer sent to the display or the preview page.
+- Windows-only settings are hidden.
+- The clock hides seconds by default. Turn them on with *3 · Clock · show seconds*.
+
+The versions below are from the original System Monitor.
+
 ## 2.0.1
 - Network "Total" no longer shows 0: Windows returns nothing when asked for dates older than the history it keeps, so the app now tries several spans and uses the largest answer.
 

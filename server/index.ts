@@ -6,6 +6,10 @@ import path from 'node:path'
 import http from 'node:http'
 import { execFile } from 'node:child_process'
 import { PREVIEW_HTML } from './preview'
+import { listDrives, readAmdGpu, readDisk, readHwmon, readNetCounters, sdCardName, watchDrives } from './linux'
+import { displayConfig } from './displayConfig'
+import { effectiveNetPeriod, type NetPeriod } from './netPeriod'
+import { diskName } from '../src/diskName'
 import manifest from '../deskthing/manifest.json'
 
 // DeskThing starts app servers with a nearly empty environment (no PATH, SystemRoot, ProgramFiles).
@@ -59,7 +63,7 @@ type Cfg = {
   showCores: boolean
   showCpuName: boolean
   cpuChip: 'speed' | 'temp' | 'off'
-  theme: 'dark' | 'light' | 'auto'
+  theme: 'dark' | 'light' | 'auto' | 'steam'
   dayStart: number
   nightStart: number
   textScale: number
@@ -67,12 +71,13 @@ type Cfg = {
   graphScale: number
   accent: string
   clock24: boolean
+  showSeconds: boolean
   claudeSource: 'auto' | 'code' | 'web' | 'off'
   claudeCredPath: string
   claudeSessionKey: string
   claudeWindows: string[]
   claudeEvery: number
-  netPeriod: '24h' | '7d' | '30d' | 'total' | 'boot'
+  netPeriod: NetPeriod
   tapToChange: boolean
   tempSource: 'auto' | 'lhm' | 'windows' | 'off'
   lhmUrl: string
@@ -86,7 +91,7 @@ const DEFAULT: Cfg = {
   layout: 'split',
   left: ['cpu', 'clock'],
   // right grid: top-left, top-right, bottom-left, bottom-right
-  tiles: ['ram', 'disk:C', 'gpu', 'net'],
+  tiles: ['ram', WIN ? 'disk:C' : 'disk:/home', 'gpu', 'net'],
   showCores: true,
   showCpuName: true,
   cpuChip: 'speed',
@@ -98,12 +103,13 @@ const DEFAULT: Cfg = {
   graphScale: 160,
   accent: '#4fc3f7',
   clock24: false,
+  showSeconds: false,
   claudeSource: 'auto',
   claudeCredPath: '~/.claude/.credentials.json',
   claudeSessionKey: '',
   claudeWindows: ['session', 'weekly', 'model'],
   claudeEvery: 60,
-  netPeriod: '30d',
+  netPeriod: effectiveNetPeriod('30d', WIN),
   tapToChange: true,
   tempSource: 'auto',
   lhmUrl: 'http://localhost:8085/data.json',
@@ -120,7 +126,7 @@ const LAYOUT_VERSION = '1.3.0'
 const PREVIEW_PORT = 8893
 
 function drives(): string[] {
-  if (!WIN) return ['/']
+  if (!WIN) return listDrives()
   const found: string[] = []
   for (let c = 67; c <= 90; c++) {
     const L = String.fromCharCode(c)
@@ -142,10 +148,10 @@ function tileOptions(): { label: string; value: string }[] {
     { label: 'GPU (load, temperature, VRAM)', value: 'gpu' },
     { label: 'GPU video memory', value: 'vram' },
     { label: 'CPU temperature', value: 'cpuTemp' },
-    ...drives().map((d) => ({ label: WIN ? `Disk ${d}:` : 'Disk /', value: `disk:${d}` })),
+    ...drives().map((d) => ({ label: (WIN ? null : sdCardName(d)) ?? diskName(d), value: `disk:${d}` })),
     { label: 'Network up/down', value: 'net' },
-    { label: 'Fans (needs LibreHardwareMonitor)', value: 'fans' },
-    { label: 'CPU power & clock (needs LibreHardwareMonitor)', value: 'cpuPower' },
+    { label: WIN ? 'Fans (needs LibreHardwareMonitor)' : 'Fans', value: 'fans' },
+    { label: WIN ? 'CPU power & clock (needs LibreHardwareMonitor)' : 'CPU power & clock (SteamOS allows the clock only)', value: 'cpuPower' },
     { label: 'Claude usage (session, weekly, Fable)', value: 'claude' },
     { label: 'Uptime & PC name', value: 'uptime' },
     { label: 'Empty', value: 'none' }
@@ -202,7 +208,8 @@ function settingsDef(): Record<string, unknown> {
     theme: select('theme', '2 · Look · theme', cfg.theme, [
       { label: 'Dark', value: 'dark' },
       { label: 'Light', value: 'light' },
-      { label: 'Auto: light by day, dark by night', value: 'auto' }
+      { label: 'Auto: light by day, dark by night', value: 'auto' },
+      { label: 'Steam Machine', value: 'steam' }
     ]),
     dayStart: select('dayStart', '2 · Look · day starts at', String(cfg.dayStart), hours, { dependsOn: [{ settingId: 'theme', isValue: 'auto' }] }),
     nightStart: select('nightStart', '2 · Look · night starts at', String(cfg.nightStart), hours, { dependsOn: [{ settingId: 'theme', isValue: 'auto' }] }),
@@ -229,24 +236,28 @@ function settingsDef(): Record<string, unknown> {
     showCores: bool('showCores', '3 · CPU · per-core bars', cfg.showCores),
     showCpuName: bool('showCpuName', '3 · CPU · model name', cfg.showCpuName),
     clock24: bool('clock24', '3 · Clock · 24-hour time (off = AM/PM)', cfg.clock24, { version: '1.4.0' }),
+    showSeconds: bool('showSeconds', '3 · Clock · show seconds', cfg.showSeconds),
 
     // ---------- 4 · Temperatures
-    tempSource: select(
-      'tempSource',
-      '4 · Temperature · CPU source',
-      cfg.tempSource,
-      [
-        { label: 'Auto (LibreHardwareMonitor, else Windows)', value: 'auto' },
-        { label: 'LibreHardwareMonitor only', value: 'lhm' },
-        { label: 'Windows thermal zone only', value: 'windows' },
-        { label: 'Off', value: 'off' }
-      ],
-      {
-        description:
-          'LibreHardwareMonitor gives the real CPU package temperature (run it as admin and turn on Options → Remote Web Server). The Windows thermal zone is a fixed motherboard value on many PCs.'
-      }
-    ),
-    lhmUrl: { id: 'lhmUrl', type: SETTING_TYPES.STRING, label: '4 · Temperature · LibreHardwareMonitor URL', value: cfg.lhmUrl },
+    // Linux reads the sensors directly, so there is no source to choose
+    ...(WIN && {
+      tempSource: select(
+        'tempSource',
+        '4 · Temperature · CPU source',
+        cfg.tempSource,
+        [
+          { label: 'Auto (LibreHardwareMonitor, else Windows)', value: 'auto' },
+          { label: 'LibreHardwareMonitor only', value: 'lhm' },
+          { label: 'Windows thermal zone only', value: 'windows' },
+          { label: 'Off', value: 'off' }
+        ],
+        {
+          description:
+            'LibreHardwareMonitor gives the real CPU package temperature (run it as admin and turn on Options → Remote Web Server). The Windows thermal zone is a fixed motherboard value on many PCs.'
+        }
+      ),
+      lhmUrl: { id: 'lhmUrl', type: SETTING_TYPES.STRING, label: '4 · Temperature · LibreHardwareMonitor URL', value: cfg.lhmUrl }
+    }),
     tempUnit: select('tempUnit', '4 · Temperature · unit', cfg.tempUnit, [
       { label: 'Celsius', value: 'C' },
       { label: 'Fahrenheit', value: 'F' }
@@ -257,14 +268,21 @@ function settingsDef(): Record<string, unknown> {
       'netPeriod',
       '5 · Network · totals for',
       cfg.netPeriod,
-      [
-        { label: 'Last 24 hours', value: '24h' },
-        { label: 'Last 7 days', value: '7d' },
-        { label: 'Last 30 days', value: '30d' },
-        { label: 'Total (everything Windows still keeps)', value: 'total' },
-        { label: 'Since Windows started', value: 'boot' }
-      ],
-      { version: '2.0.0', description: 'Read from Windows (the same figures as Settings → Network & internet → Data usage), all networks added together.' }
+      WIN
+        ? [
+            { label: 'Last 24 hours', value: '24h' },
+            { label: 'Last 7 days', value: '7d' },
+            { label: 'Last 30 days', value: '30d' },
+            { label: 'Total (everything Windows still keeps)', value: 'total' },
+            { label: 'Since Windows started', value: 'boot' }
+          ]
+        : [{ label: 'Since boot', value: 'boot' }],
+      {
+        version: '2.0.0',
+        description: WIN
+          ? 'Read from Windows (the same figures as Settings → Network & internet → Data usage), all networks added together.'
+          : 'Linux counts traffic since the last boot, all networks added together.'
+      }
     ),
 
     // ---------- 6 · Claude usage
@@ -354,7 +372,7 @@ function applySettings(s: Record<string, { value?: unknown }> | null | undefined
     showCores: bool('showCores'),
     showCpuName: bool('showCpuName'),
     cpuChip: oneOf('cpuChip', ['speed', 'temp', 'off']),
-    theme: oneOf('theme', ['dark', 'light', 'auto']),
+    theme: oneOf('theme', ['dark', 'light', 'auto', 'steam']),
     dayStart: Math.min(23, Math.max(0, n('dayStart'))),
     nightStart: Math.min(23, Math.max(0, n('nightStart'))),
     textScale: n('textScale'),
@@ -362,12 +380,13 @@ function applySettings(s: Record<string, { value?: unknown }> | null | undefined
     graphScale: n('graphScale'),
     accent: str('accent'),
     clock24: bool('clock24'),
+    showSeconds: bool('showSeconds'),
     claudeSource: oneOf('claudeSource', ['auto', 'code', 'web', 'off']),
     claudeCredPath: str('claudeCredPath'),
     claudeSessionKey: typeof v('claudeSessionKey') === 'string' ? (v('claudeSessionKey') as string).trim() : '',
     claudeWindows: Array.isArray(v('claudeWindows')) ? (v('claudeWindows') as string[]) : DEFAULT.claudeWindows,
     claudeEvery: Math.min(600, Math.max(30, n('claudeEvery'))),
-    netPeriod: oneOf('netPeriod', ['24h', '7d', '30d', 'total', 'boot']),
+    netPeriod: effectiveNetPeriod(oneOf('netPeriod', ['24h', '7d', '30d', 'total', 'boot']), WIN),
     tapToChange: bool('tapToChange'),
     tempSource: oneOf('tempSource', ['auto', 'lhm', 'windows', 'off']),
     lhmUrl: str('lhmUrl'),
@@ -397,7 +416,7 @@ function cpuLoad(): { total: number; cores: number[] } {
   return { total: totalAll ? Math.round(100 * (1 - idleAll / totalAll)) : 0, cores }
 }
 
-// ================================================================ GPU (NVIDIA)
+// ================================================================ GPU (AMD on Linux, otherwise NVIDIA)
 type Gpu = { name: string; use: number; temp: number; memUsed: number; memTotal: number; power: number | null }
 let gpu: Gpu | null = null
 const SMI = [...(WIN ? [path.join(SYS32, 'nvidia-smi.exe')] : []), 'nvidia-smi']
@@ -412,6 +431,11 @@ async function readGpu(): Promise<void> {
   }
 }
 async function readGpuOnce(): Promise<void> {
+  const amd = WIN ? null : readAmdGpu()
+  if (amd) {
+    gpu = amd
+    return
+  }
   const out = await run(SMI, [
     '--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw',
     '--format=csv,noheader,nounits'
@@ -522,7 +546,7 @@ async function readNetTotals(): Promise<void> {
 const NETSTAT = [...(WIN ? [path.join(SYS32, 'netstat.exe')] : []), 'netstat']
 let netBusy = false
 async function readNet(): Promise<void> {
-  if (!WIN || netBusy) return
+  if (netBusy) return
   netBusy = true
   try {
     await readNetOnce()
@@ -530,7 +554,21 @@ async function readNet(): Promise<void> {
     netBusy = false
   }
 }
+// Speeds are the difference between two counter readings
+function updateNet(rx: number, tx: number, totals: { down: number; up: number } | null): void {
+  const at = Date.now()
+  if (lastNet && at > lastNet.at && rx >= lastNet.rx && tx >= lastNet.tx) {
+    const s = (at - lastNet.at) / 1000
+    net = { down: (rx - lastNet.rx) / s, up: (tx - lastNet.tx) / s, totalDown: totals?.down ?? null, totalUp: totals?.up ?? null }
+  }
+  lastNet = { rx, tx, at }
+}
 async function readNetOnce(): Promise<void> {
+  if (!WIN) {
+    const counters = readNetCounters()
+    if (counters) updateNet(counters.rx, counters.tx, { down: counters.rx, up: counters.tx })
+    return
+  }
   const out = await run(NETSTAT, ['-e'])
   if (!out) return
   const row = out
@@ -538,25 +576,23 @@ async function readNetOnce(): Promise<void> {
     .map((l) => l.trim().split(/\s+/))
     .find((p) => p.length >= 3 && /^\d+$/.test(p[p.length - 1]) && /^\d+$/.test(p[p.length - 2]))
   if (!row) return
-  const rx = Number(row[row.length - 2])
-  const tx = Number(row[row.length - 1])
-  const at = Date.now()
-  if (lastNet && at > lastNet.at && rx >= lastNet.rx && tx >= lastNet.tx) {
-    const s = (at - lastNet.at) / 1000
-    const tot = periodTotals()
-    net = { down: (rx - lastNet.rx) / s, up: (tx - lastNet.tx) / s, totalDown: tot?.down ?? null, totalUp: tot?.up ?? null }
-  }
-  lastNet = { rx, tx, at }
+  updateNet(Number(row[row.length - 2]), Number(row[row.length - 1]), periodTotals())
 }
 
 // ================================================================ Disks
-function readDisks(): Record<string, { used: number; total: number }> {
-  const out: Record<string, { used: number; total: number }> = {}
+type Disk = { used: number; total: number; name?: string }
+function readDisks(): Record<string, Disk> {
+  const out: Record<string, Disk> = {}
   for (const t of shown()) {
     if (!t.startsWith('disk:')) continue
     const d = t.slice(5)
+    if (!WIN) {
+      const disk = readDisk(d)
+      if (disk) out[d] = { ...disk, name: sdCardName(d) ?? undefined }
+      continue
+    }
     try {
-      const s = fs.statfsSync(WIN ? `${d}:\\` : d === '/' ? '/' : d)
+      const s = fs.statfsSync(`${d}:\\`)
       const total = s.blocks * s.bsize
       out[d] = { used: total - s.bavail * s.bsize, total }
     } catch {
@@ -833,6 +869,10 @@ async function readHw(): Promise<void> {
   if (hwBusy) return
   hwBusy = true
   try {
+    if (!WIN) {
+      hw = readHwmon() ?? { cpuTemp: null, cpuTempSource: null, cpuPower: null, cpuClock: null, fans: [] }
+      return
+    }
     const src = cfg.tempSource
     const wantsLhm = src === 'auto' || src === 'lhm' || shown().some((t) => t === 'fans' || t === 'cpuPower')
     const lhm = wantsLhm ? await readLhm() : null
@@ -872,7 +912,7 @@ function broadcast(msg: Msg): void {
 
 const PROCESS_START = Date.now()
 let lastStats: Msg | null = null
-const configMsg = (): Msg => ({ request: 'config', payload: { ...cfg, version: manifest.version, tileOptions: tileOptions() } })
+const configMsg = (): Msg => ({ request: 'config', payload: { ...displayConfig(cfg), version: manifest.version, tileOptions: tileOptions() } })
 
 // ---- Changing a tile from the Car Thing (tap a tile, pick a new one)
 const SLOTS = ['leftTop', 'leftBottom', 'tile1', 'tile2', 'tile3', 'tile4'] as const
@@ -891,6 +931,17 @@ async function setTile(slot: string, value: string): Promise<void> {
     await DeskThing.setSettings({ [slot]: { ...def, value } } as never)
   } catch (e) {
     console.warn('[sysmon] could not save tile choice', e)
+  }
+}
+// Offers a newly plugged-in card straight away, on the Car Thing and in DeskThing's settings
+const drivesChanged = WIN ? () => false : watchDrives()
+async function refreshDrives(): Promise<void> {
+  if (!drivesChanged()) return
+  broadcast(configMsg())
+  try {
+    await DeskThing.setSettings(settingsDef() as never)
+  } catch (e) {
+    console.warn('[sysmon] could not refresh the drive list', e)
   }
 }
 function handleClientMessage(data: { request?: string; payload?: { slot?: string; value?: string } } | undefined): void {
@@ -1013,6 +1064,7 @@ function schedule(): void {
     DeskThing.setInterval(async () => readHw(), Math.max(2000, ms * 2)),
     // readClaude only calls the API once the chosen interval (30 s – 10 min) has passed
     DeskThing.setInterval(async () => readClaude(), 5000),
+    DeskThing.setInterval(async () => refreshDrives(), 3000),
     DeskThing.setInterval(async () => readNetTotals(), 10000),
     DeskThing.setInterval(async () => readDataUsage(), 10000),
     DeskThing.setInterval(async () => readCpuSpeed(), Math.max(2000, ms * 2))
@@ -1034,6 +1086,8 @@ const start = async (): Promise<void> => {
   try {
     await DeskThing.initSettings(settingsDef() as never)
     applySettings((await DeskThing.getSettings()) as never)
+    // Saved by earlier versions, but they only apply to Windows
+    if (!WIN) await DeskThing.deleteSettings(['tempSource', 'lhmUrl'])
     // Refresh the tile choices so newly attached drives show up, keeping the saved values
     await DeskThing.setSettings(settingsDef() as never)
   } catch (e) {

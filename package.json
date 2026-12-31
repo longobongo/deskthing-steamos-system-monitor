@@ -1,10 +1,12 @@
 {
-  "name": "sysmon",
+  "name": "sysmon-steamos",
   "private": true,
-  "version": "2.0.1",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build": "npx @deskthing/cli package"
+    "prebuild": "node scripts/copy-licenses.mjs",
+    "build": "npx @deskthing/cli package",
+    "test": "node --test server/*.test.ts"
   },
   "dependencies": {
     "@deskthing/client": "0.11.2",
@@ -27,11 +29,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/mohdbushnaq/deskthing-system-monitor.git"
+    "url": "https://github.com/longobongo/deskthing-steamos-system-monitor.git"
   },
-  "author": "CutSmokey",
+  "author": "longobongo (https://github.com/longobongo)",
   "license": "MIT",
   "contributors": [
+    {
+      "name": "CutSmokey"
+    },
     {
       "name": "Mohammed Bushnaq",
       "email": "30367911+mohdbushnaq@users.noreply.github.com",
