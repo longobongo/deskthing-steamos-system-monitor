@@ -4,6 +4,7 @@ import { DeskThing } from '@deskthing/client'
 import '@fontsource-variable/outfit'
 import '@fontsource-variable/inter'
 import './index.css'
+import { clockParts } from './clock'
 import { diskHeading, diskSize } from './diskName'
 import manifest from '../deskthing/manifest.json'
 
@@ -22,6 +23,7 @@ type Cfg = {
   graphScale: number
   accent: string
   clock24: boolean
+  showSeconds: boolean
   claudeWindows: string[]
   tapToChange: boolean
   tileOptions?: { label: string; value: string }[]
@@ -72,6 +74,7 @@ const DEFAULT_CFG: Cfg = {
   graphScale: 160,
   accent: '#4fc3f7',
   clock24: false,
+  showSeconds: false,
   claudeWindows: ['session', 'weekly', 'model'],
   tapToChange: true,
   tempUnit: 'C',
@@ -162,7 +165,8 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 // Text that scales to fill its box (uses SVG so it works on the Car Thing's older browser)
-function FitText({ text, className, deps }: { text: string; className?: string; deps?: unknown }) {
+// The optional suffix (AM/PM) is drawn small, level with the top of the text, and scales with it
+function FitText({ text, suffix, className, deps }: { text: string; suffix?: string; className?: string; deps?: unknown }) {
   const ref = useRef<SVGTextElement>(null)
   const [box, setBox] = useState('0 0 100 30')
   useLayoutEffect(() => {
@@ -175,11 +179,16 @@ function FitText({ text, className, deps }: { text: string; className?: string; 
     measure()
     const fonts = (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts
     fonts?.ready.then(measure)
-  }, [text.length, deps])
+  }, [text.length, suffix, deps])
   return (
     <svg className={`fit ${className ?? ''}`} viewBox={box} preserveAspectRatio="xMidYMid meet">
       <text ref={ref} x="0" y="0">
         {text}
+        {suffix && (
+          <tspan className="fit-suffix" dx="12" dy="-52">
+            {suffix}
+          </tspan>
+        )}
       </text>
     </svg>
   )
@@ -412,23 +421,17 @@ function App() {
       )
 
     if (kind === 'clock') {
-      let h = pc.getUTCHours()
-      let suffix = ''
-      if (!cfg.clock24) {
-        suffix = h >= 12 ? 'PM' : 'AM'
-        h = h % 12 || 12
-      }
-      const hh = cfg.clock24 ? String(h).padStart(2, '0') : String(h)
-      const mm = String(pc.getUTCMinutes()).padStart(2, '0')
-      const ss = String(pc.getUTCSeconds()).padStart(2, '0')
+      const { time, seconds, suffix } = clockParts(pc, cfg)
       return (
         <div className="tile clock" key={key}>
           <div className="clock-time">
-            <FitText className="clock-main" text={`${hh}:${mm}`} deps={cfg.clock24} />
-            <div className="clock-side">
-              <span className="clock-sec">{ss}</span>
-              {suffix && <span className="clock-ampm">{suffix}</span>}
-            </div>
+            <FitText className="clock-main" text={time} suffix={seconds ? '' : suffix} deps={cfg.clock24} />
+            {seconds && (
+              <div className="clock-side">
+                <span className="clock-sec">{seconds}</span>
+                {suffix && <span className="clock-ampm">{suffix}</span>}
+              </div>
+            )}
           </div>
           <div className="clock-date">
             <span className="day">{DAYS[pc.getUTCDay()]}</span>

@@ -71,6 +71,7 @@ type Cfg = {
   graphScale: number
   accent: string
   clock24: boolean
+  showSeconds: boolean
   claudeSource: 'auto' | 'code' | 'web' | 'off'
   claudeCredPath: string
   claudeSessionKey: string
@@ -102,6 +103,7 @@ const DEFAULT: Cfg = {
   graphScale: 160,
   accent: '#4fc3f7',
   clock24: false,
+  showSeconds: false,
   claudeSource: 'auto',
   claudeCredPath: '~/.claude/.credentials.json',
   claudeSessionKey: '',
@@ -234,6 +236,7 @@ function settingsDef(): Record<string, unknown> {
     showCores: bool('showCores', '3 · CPU · per-core bars', cfg.showCores),
     showCpuName: bool('showCpuName', '3 · CPU · model name', cfg.showCpuName),
     clock24: bool('clock24', '3 · Clock · 24-hour time (off = AM/PM)', cfg.clock24, { version: '1.4.0' }),
+    showSeconds: bool('showSeconds', '3 · Clock · show seconds', cfg.showSeconds),
 
     // ---------- 4 · Temperatures
     // Linux reads the sensors directly, so there is no source to choose
@@ -377,6 +380,7 @@ function applySettings(s: Record<string, { value?: unknown }> | null | undefined
     graphScale: n('graphScale'),
     accent: str('accent'),
     clock24: bool('clock24'),
+    showSeconds: bool('showSeconds'),
     claudeSource: oneOf('claudeSource', ['auto', 'code', 'web', 'off']),
     claudeCredPath: str('claudeCredPath'),
     claudeSessionKey: typeof v('claudeSessionKey') === 'string' ? (v('claudeSessionKey') as string).trim() : '',

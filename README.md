@@ -15,7 +15,7 @@ This is a SteamOS fork of [System Monitor](https://github.com/mohdbushnaq/deskth
 - **Six tiles you can rearrange.** The left side holds two tiles (or one large CPU panel) and the right side is a 2×2 grid. Each slot can show any tile.
 - **Tiles:**
   - CPU: load, temperature, 1-minute graph and per-core bars
-  - Clock and date, with seconds
+  - Clock and date, with optional seconds
   - RAM
   - Disks: `/home`, SD cards and external drives
   - GPU: load, temperature, VRAM and power
@@ -43,7 +43,7 @@ Settings are grouped and numbered in DeskThing:
 
 1. **Layout:** what each of the six tiles shows (or tap a tile on the Car Thing).
 2. **Look:** theme (Steam Machine / dark / light / auto day-night), text, number and graph sizes, accent colour, amber/red thresholds.
-3. **CPU & clock:** GHz or temperature next to CPU %, core bars, model name, 12/24-hour clock.
+3. **CPU & clock:** GHz or temperature next to CPU %, core bars, model name, 12/24-hour clock, seconds on or off.
 4. **Temperature:** Celsius or Fahrenheit.
 5. **Network:** totals count from the last boot.
 6. **Claude:** which rings, how often to check, and sign-in.

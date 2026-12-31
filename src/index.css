@@ -139,6 +139,7 @@ body { font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Robo
 .fit { display: block; flex: 1; min-width: 0; height: 100%; overflow: visible; }
 .fit text { font-family: 'Outfit Variable', system-ui, sans-serif; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums;
   font-size: 100px; letter-spacing: -2px; }
+.fit .fit-suffix { font-size: 26px; font-weight: 700; letter-spacing: 1px; fill: var(--dim); }
 .clock-side { display: flex; flex-direction: column; align-items: flex-start; margin-left: 1.4vh; padding-bottom: 1.2vh; }
 .clock-sec { font-family: 'Outfit Variable', system-ui, sans-serif; font-weight: 600; font-size: calc(8vh * var(--ns)); line-height: 1;
   color: var(--accent); font-variant-numeric: tabular-nums; }
