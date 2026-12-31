@@ -13,7 +13,7 @@ type Cfg = {
   showCores: boolean
   showCpuName: boolean
   cpuChip: 'speed' | 'temp' | 'off'
-  theme: 'dark' | 'light' | 'auto'
+  theme: 'dark' | 'light' | 'auto' | 'steam'
   dayStart: number
   nightStart: number
   textScale: number
@@ -79,6 +79,9 @@ const DEFAULT_CFG: Cfg = {
   hot: 85,
   tempWarn: 80
 }
+
+// Used until you pick your own accent. The default sky-blue is too pale on white, so the light theme gets a deeper blue.
+const DEFAULT_ACCENT = { dark: DEFAULT_CFG.accent, light: '#0284c7', steam: '#66c0f4' }
 
 // ---------------------------------------------------------------- transport
 // On the Car Thing data comes through DeskThing; in the 3D preview page it streams from the app's own server.
@@ -645,8 +648,7 @@ function App() {
   }
 
   const style = {
-    // the default sky-blue is too pale on white, so the light theme uses a deeper blue unless you picked your own
-    ['--accent' as string]: theme === 'light' && cfg.accent.toLowerCase() === DEFAULT_CFG.accent ? '#0284c7' : cfg.accent,
+    ['--accent' as string]: cfg.accent.toLowerCase() === DEFAULT_CFG.accent ? DEFAULT_ACCENT[theme] : cfg.accent,
     ['--ts' as string]: String(cfg.textScale / 100),
     ['--ns' as string]: String(cfg.numberScale / 100),
     ['--gs' as string]: String(cfg.graphScale / 100),

@@ -61,7 +61,7 @@ type Cfg = {
   showCores: boolean
   showCpuName: boolean
   cpuChip: 'speed' | 'temp' | 'off'
-  theme: 'dark' | 'light' | 'auto'
+  theme: 'dark' | 'light' | 'auto' | 'steam'
   dayStart: number
   nightStart: number
   textScale: number
@@ -204,7 +204,8 @@ function settingsDef(): Record<string, unknown> {
     theme: select('theme', '2 · Look · theme', cfg.theme, [
       { label: 'Dark', value: 'dark' },
       { label: 'Light', value: 'light' },
-      { label: 'Auto: light by day, dark by night', value: 'auto' }
+      { label: 'Auto: light by day, dark by night', value: 'auto' },
+      { label: 'Steam Machine', value: 'steam' }
     ]),
     dayStart: select('dayStart', '2 · Look · day starts at', String(cfg.dayStart), hours, { dependsOn: [{ settingId: 'theme', isValue: 'auto' }] }),
     nightStart: select('nightStart', '2 · Look · night starts at', String(cfg.nightStart), hours, { dependsOn: [{ settingId: 'theme', isValue: 'auto' }] }),
@@ -363,7 +364,7 @@ function applySettings(s: Record<string, { value?: unknown }> | null | undefined
     showCores: bool('showCores'),
     showCpuName: bool('showCpuName'),
     cpuChip: oneOf('cpuChip', ['speed', 'temp', 'off']),
-    theme: oneOf('theme', ['dark', 'light', 'auto']),
+    theme: oneOf('theme', ['dark', 'light', 'auto', 'steam']),
     dayStart: Math.min(23, Math.max(0, n('dayStart'))),
     nightStart: Math.min(23, Math.max(0, n('nightStart'))),
     textScale: n('textScale'),

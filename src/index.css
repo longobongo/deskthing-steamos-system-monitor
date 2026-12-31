@@ -235,3 +235,57 @@ body { font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Robo
 .picker-opt.on { border-color: var(--accent); background: var(--chip); }
 .picker-icon { font-size: 4.4vh; color: var(--accent); line-height: 1; }
 .picker-label { margin-top: 0.8vh; font-size: calc(2.5vh * var(--ts)); font-weight: 600; text-align: center; line-height: 1.15; }
+
+/* Scoped Steam Machine Theme (.theme-steam) — leaves Dark and Light untouched */
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/PlusJakartaSans-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/PlusJakartaSans-Medium.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/PlusJakartaSans-SemiBold.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/PlusJakartaSans-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Plus Jakarta Sans'; src: url('./fonts/PlusJakartaSans-ExtraBold.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
+
+.theme-steam {
+  --bg: #000000;
+  --panel: #171A21;
+  --panel2: #1B2838;
+  --line: #3C3F47;
+  --text: #FFFFFF;
+  --dim: #C7D5E0;
+  --track: #2A475E;
+  --chip: rgba(102, 192, 244, 0.14);
+  --ok: #66C0F4;
+  --warm: #F9A602;
+  --hot: #E74C3C;
+  --accent2: #2A475E;
+  --shadow: 0 0.6vh 2.4vh rgba(0, 0, 0, 0.45);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-steam * {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.theme-steam .head {
+  background: linear-gradient(180deg, #2A475E 0%, #1B2838 100%);
+  border-bottom: 1px solid #66C0F4;
+}
+
+.theme-steam .chip {
+  border-color: rgba(102, 192, 244, 0.35);
+  color: #C7D5E0;
+}
+
+.theme-steam .chip.on {
+  background: #2A475E;
+  border-color: #66C0F4;
+  color: #FFFFFF;
+  box-shadow: 0 0 10px rgba(102, 192, 244, 0.3);
+}
+
+.theme-steam .corefill {
+  background: linear-gradient(90deg, #2A475E 0%, #66C0F4 100%);
+}
+
+.theme-steam[style] {
+  --accent: #66C0F4 !important;
+}
