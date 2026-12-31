@@ -1,18 +1,16 @@
 # System Monitor for DeskThing (SteamOS)
 
+![System Monitor on a Spotify Car Thing, sitting on top of a Steam Machine](docs/steam-machine-setup.png)
+
 A live Steam Machine dashboard for the Spotify Car Thing running [DeskThing](https://deskthing.app).
 
-This is a SteamOS fork of [System Monitor](https://github.com/mohdbushnaq/deskthing-system-monitor) by **CutSmokey**, which is made for Windows PCs. This fork reads the sensors SteamOS provides and adds a Steam Machine theme. The screenshots below are from the original.
+This is a SteamOS fork of [System Monitor](https://github.com/mohdbushnaq/deskthing-system-monitor) by **CutSmokey**, which is made for Windows PCs. This fork reads the sensors SteamOS provides and adds a Steam Machine theme.
 
-![Dark theme](docs/dark.png)
+![Steam Machine theme](docs/steam-machine.png)
 
 ## Features
 
-**New in 2.0:** tap a tile on the Car Thing to change it, and settings grouped by what they change.
-
-![Tile picker](docs/tile-picker.png)
-
-- **Six tiles you can rearrange.** The left side holds two tiles (or one large CPU panel) and the right side is a 2×2 grid. Each slot can show any tile.
+- **Six tiles you can rearrange.** The left side holds two tiles (or one large CPU panel) and the right side is a 2×2 grid. Each slot can show any tile: tap one on the Car Thing to change it.
 - **Tiles:**
   - CPU: load, temperature, 1-minute graph and per-core bars
   - Clock and date, with optional seconds
@@ -31,11 +29,15 @@ This is a SteamOS fork of [System Monitor](https://github.com/mohdbushnaq/deskth
 - **Refresh rate:** from 0.25 s up to 5 s.
 - **3D preview:** a live 3D view of the dashboard in your browser at `http://localhost:8893/`. To open it, turn on *Open the 3D Car Thing preview after saving* in the app settings and press Save.
 
-| Light theme | One large CPU panel |
+| Dark theme | Light theme |
 | --- | --- |
-| ![Light](docs/light.png) | ![Full CPU panel](docs/full-cpu-panel.png) |
+| ![Dark theme](docs/dark.png) | ![Light theme](docs/light.png) |
 
-![3D preview](docs/3d-preview.png)
+| One large CPU panel | Tile picker |
+| --- | --- |
+| ![One large CPU panel](docs/full-cpu-panel.png) | ![Tile picker](docs/tile-picker.png) |
+
+![3D preview in the browser](docs/3d-preview.png)
 
 ## Settings
 
@@ -51,7 +53,9 @@ Settings are grouped and numbered in DeskThing:
 
 ## Install
 
-There is no packaged release of this fork yet. [Build it](#build), then in DeskThing go to **Add App**, load the zip from `dist/` and click **Initialize App**.
+1. Download `sysmon-steamos-vX.Y.Z.zip` from the [latest release](https://github.com/longobongo/deskthing-steamos-system-monitor/releases/latest), or [build it yourself](#build).
+2. In DeskThing, go to **Add App** and load the zip.
+3. Click **Initialize App**.
 
 It has its own app ID (`sysmon-steamos`), so it installs alongside the original instead of replacing it. Run only one at a time: both use port 8893 for the preview.
 
