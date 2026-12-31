@@ -123,17 +123,55 @@ export function readNetCounters(root = '/'): { rx: number; tx: number } | null {
 }
 
 // ---------------------------------------------------------------- Disks
-// On SteamOS "/" is only the small system partition; games and files live in /home
-export function listDrives(root = '/'): string[] {
-  return ['/home', ...listDir(path.join(root, 'run/media')).map((name) => `/run/media/${name}`)]
+// On SteamOS "/" is only the small system partition; games and files live in /home.
+// SD cards and external drives are mounted under /run/media.
+function removableMounts(root: string): { device: string; mount: string }[] {
+  return (readText(path.join(root, 'proc/mounts')) ?? '')
+    .split('\n')
+    .map((line) => line.split(' '))
+    .filter(([, mount]) => mount?.startsWith('/run/media/'))
+    // the kernel writes a space in a folder name as \040
+    .map(([device, mount]) => ({ device, mount: mount.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8))) }))
 }
 
-export function readDisk(mount: string, root = '/'): { used: number; total: number } | null {
+export function listDrives(root = '/'): string[] {
+  return ['/home', ...removableMounts(root).map(({ mount }) => mount).sort()]
+}
+
+// Built-in slots appear as mmcblk0, card readers as sda with "SD" or "MMC" in the model name
+function isSdCard(device: string, root: string): boolean {
+  const partition = path.basename(device)
+  if (partition.startsWith('mmcblk')) return true
+  const model = readText(path.join(root, 'sys/block', partition.replace(/\d+$/, ''), 'device/model')) ?? ''
+  return /\bSD\b|\bMMC\b/.test(model)
+}
+
+// "SD card" when there is exactly one; otherwise null, and the drive goes by its own name
+export function sdCardName(disk: string, root = '/'): string | null {
+  const cards = removableMounts(root).filter(({ device }) => isSdCard(device, root))
+  return cards.length === 1 && cards[0].mount === disk ? 'SD card' : null
+}
+
+export function readDisk(disk: string, root = '/'): { used: number; total: number } | null {
+  const mount = disk === '/' ? '/home' : disk
+  // An unplugged drive can leave its folder behind; measuring that would report the wrong disk
+  if (!listDrives(root).includes(mount)) return null
   try {
     const stats = fs.statfsSync(path.join(root, mount))
     const total = stats.blocks * stats.bsize
     return { used: total - stats.bavail * stats.bsize, total }
   } catch {
     return null
+  }
+}
+
+// Returns a check that says whether a drive was plugged in or removed since the last time it was called
+export function watchDrives(root = '/'): () => boolean {
+  let known = listDrives(root).join('\n')
+  return () => {
+    const current = listDrives(root).join('\n')
+    const changed = current !== known
+    known = current
+    return changed
   }
 }

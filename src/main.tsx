@@ -4,6 +4,7 @@ import { DeskThing } from '@deskthing/client'
 import '@fontsource-variable/outfit'
 import '@fontsource-variable/inter'
 import './index.css'
+import { diskHeading, diskSize } from './diskName'
 import manifest from '../deskthing/manifest.json'
 
 type Cfg = {
@@ -41,7 +42,7 @@ type Stats = {
   netPeriod?: string
   inst?: number
   claude: { windows: { key: string; label: string; pct: number; resetsAt: string | null }[]; error: string | null } | null
-  disks: Record<string, { used: number; total: number }>
+  disks: Record<string, { used: number; total: number; name?: string }>
   hw: {
     cpuTemp: number | null
     cpuTempSource: string | null
@@ -498,10 +499,10 @@ function App() {
     if (kind.startsWith('disk:')) {
       const d = kind.slice(5)
       const disk = st.disks?.[d]
-      const name = d === '/' || d === '/home' ? 'Disk /home' : `Disk ${d}:`
+      const name = disk?.name ?? diskHeading(d)
       if (!disk) return <Missing key={key} label={name} icon="◍" why="Drive not found" />
       const u = pct(disk.used, disk.total)
-      return <RingTile key={key} label={name} icon="◍" right={`${gb(disk.total)} GB`} value={gb(disk.used)} unit="GB" sub={`${u}%`} load={u} />
+      return <RingTile key={key} label={name} icon="◍" right={diskSize(disk.total)} value={gb(disk.used)} unit="GB" sub={`${u}%`} load={u} />
     }
 
     if (kind === 'net') {

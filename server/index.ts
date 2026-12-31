@@ -6,9 +6,10 @@ import path from 'node:path'
 import http from 'node:http'
 import { execFile } from 'node:child_process'
 import { PREVIEW_HTML } from './preview'
-import { listDrives, readAmdGpu, readDisk, readHwmon, readNetCounters } from './linux'
+import { listDrives, readAmdGpu, readDisk, readHwmon, readNetCounters, sdCardName, watchDrives } from './linux'
 import { displayConfig } from './displayConfig'
 import { effectiveNetPeriod, type NetPeriod } from './netPeriod'
+import { diskName } from '../src/diskName'
 import manifest from '../deskthing/manifest.json'
 
 // DeskThing starts app servers with a nearly empty environment (no PATH, SystemRoot, ProgramFiles).
@@ -89,7 +90,7 @@ const DEFAULT: Cfg = {
   layout: 'split',
   left: ['cpu', 'clock'],
   // right grid: top-left, top-right, bottom-left, bottom-right
-  tiles: ['ram', 'disk:C', 'gpu', 'net'],
+  tiles: ['ram', WIN ? 'disk:C' : 'disk:/home', 'gpu', 'net'],
   showCores: true,
   showCpuName: true,
   cpuChip: 'speed',
@@ -145,7 +146,7 @@ function tileOptions(): { label: string; value: string }[] {
     { label: 'GPU (load, temperature, VRAM)', value: 'gpu' },
     { label: 'GPU video memory', value: 'vram' },
     { label: 'CPU temperature', value: 'cpuTemp' },
-    ...drives().map((d) => ({ label: WIN ? `Disk ${d}:` : 'Disk /', value: `disk:${d}` })),
+    ...drives().map((d) => ({ label: (WIN ? null : sdCardName(d)) ?? diskName(d), value: `disk:${d}` })),
     { label: 'Network up/down', value: 'net' },
     { label: 'Fans (needs LibreHardwareMonitor)', value: 'fans' },
     { label: 'CPU power & clock (needs LibreHardwareMonitor)', value: 'cpuPower' },
@@ -572,16 +573,17 @@ async function readNetOnce(): Promise<void> {
 }
 
 // ================================================================ Disks
-function readDisks(): Record<string, { used: number; total: number }> {
-  const out: Record<string, { used: number; total: number }> = {}
-  if (!WIN) {
-    const home = readDisk('/home')
-    if (home) out['/'] = out['/home'] = home
-    return out
-  }
+type Disk = { used: number; total: number; name?: string }
+function readDisks(): Record<string, Disk> {
+  const out: Record<string, Disk> = {}
   for (const t of shown()) {
     if (!t.startsWith('disk:')) continue
     const d = t.slice(5)
+    if (!WIN) {
+      const disk = readDisk(d)
+      if (disk) out[d] = { ...disk, name: sdCardName(d) ?? undefined }
+      continue
+    }
     try {
       const s = fs.statfsSync(`${d}:\\`)
       const total = s.blocks * s.bsize
@@ -920,6 +922,17 @@ async function setTile(slot: string, value: string): Promise<void> {
     console.warn('[sysmon] could not save tile choice', e)
   }
 }
+// Offers a newly plugged-in card straight away, on the Car Thing and in DeskThing's settings
+const drivesChanged = WIN ? () => false : watchDrives()
+async function refreshDrives(): Promise<void> {
+  if (!drivesChanged()) return
+  broadcast(configMsg())
+  try {
+    await DeskThing.setSettings(settingsDef() as never)
+  } catch (e) {
+    console.warn('[sysmon] could not refresh the drive list', e)
+  }
+}
 function handleClientMessage(data: { request?: string; payload?: { slot?: string; value?: string } } | undefined): void {
   if (data?.request === 'setTile' && data.payload?.slot && data.payload.value) {
     void setTile(data.payload.slot, data.payload.value)
@@ -1040,6 +1053,7 @@ function schedule(): void {
     DeskThing.setInterval(async () => readHw(), Math.max(2000, ms * 2)),
     // readClaude only calls the API once the chosen interval (30 s – 10 min) has passed
     DeskThing.setInterval(async () => readClaude(), 5000),
+    DeskThing.setInterval(async () => refreshDrives(), 3000),
     DeskThing.setInterval(async () => readNetTotals(), 10000),
     DeskThing.setInterval(async () => readDataUsage(), 10000),
     DeskThing.setInterval(async () => readCpuSpeed(), Math.max(2000, ms * 2))

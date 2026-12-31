@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { listDrives, readAmdGpu, readDisk, readHwmon, readNetCounters } from './linux.ts'
+import { listDrives, readAmdGpu, readDisk, readHwmon, readNetCounters, sdCardName, watchDrives } from './linux.ts'
 
 // Builds a throwaway folder of fake sensor files: { 'sys/class/…/name': 'k10temp' }
 function fakeRoot(t: TestContext, files: Record<string, string>): string {
@@ -95,4 +95,56 @@ test('GPU: video memory is sent in bytes, as the display expects', (t) => {
 test('CPU power: unavailable rather than borrowed from the GPU', (t) => {
   const root = fakeRoot(t, { ...HWMON, 'sys/class/hwmon/hwmon4/name': 'amdgpu', 'sys/class/hwmon/hwmon4/power1_average': '6000000' })
   assert.equal(readHwmon(root)?.cpuPower, null)
+})
+
+const MOUNTS = [
+  '/dev/nvme0n1p8 /home ext4 rw 0 0',
+  '/dev/mmcblk0p1 /run/media/deck/Games ext4 rw 0 0',
+  '/dev/sda1 /run/media/deck/My\\040Drive exfat rw 0 0',
+  'tmpfs /run tmpfs rw 0 0'
+].join('\n')
+
+test('Disks: SD cards and external drives are listed by where they are mounted', (t) => {
+  const root = fakeRoot(t, { 'proc/mounts': MOUNTS, 'run/media/deck/Games/file': 'x' })
+  assert.deepEqual(listDrives(root), ['/home', '/run/media/deck/Games', '/run/media/deck/My Drive'])
+})
+
+test('Disks: a leftover folder of an unplugged drive is not measured', (t) => {
+  const root = fakeRoot(t, { 'home/file': 'x', 'proc/mounts': MOUNTS, 'run/media/deck/Games/file': 'x', 'run/media/deck/Old/file': 'x' })
+  assert.ok(readDisk('/run/media/deck/Games', root))
+  assert.equal(readDisk('/run/media/deck/Old', root), null)
+})
+
+test('Disks: a saved "/" tile shows /home', (t) => {
+  assert.ok(readDisk('/', fakeRoot(t, { 'home/file': 'x' })))
+  // no /home here, so falling back to the system partition would be wrong
+  assert.equal(readDisk('/', fakeRoot(t, {})), null)
+})
+
+test('Disks: plugging in or removing a card is noticed once', (t) => {
+  const root = fakeRoot(t, { 'proc/mounts': '/dev/nvme0n1p8 /home ext4 rw 0 0' })
+  const drivesChanged = watchDrives(root)
+  assert.equal(drivesChanged(), false)
+  fs.writeFileSync(path.join(root, 'proc/mounts'), MOUNTS)
+  assert.equal(drivesChanged(), true, 'plugged in')
+  assert.equal(drivesChanged(), false, 'no change since')
+  fs.writeFileSync(path.join(root, 'proc/mounts'), '')
+  assert.equal(drivesChanged(), true, 'removed')
+})
+
+test('Disks: an SD card is called "SD card", other drives keep their name', (t) => {
+  const reader = fakeRoot(t, {
+    'proc/mounts': '/dev/sda1 /run/media/deck/Switch exfat rw 0 0\n/dev/sdb1 /run/media/deck/Backup ext4 rw 0 0',
+    'sys/block/sda/device/model': 'SD/MMC CRW',
+    'sys/block/sdb/device/model': 'Portable SSD T7'
+  })
+  assert.equal(sdCardName('/run/media/deck/Switch', reader), 'SD card')
+  assert.equal(sdCardName('/run/media/deck/Backup', reader), null)
+  assert.equal(sdCardName('/home', reader), null)
+  assert.equal(sdCardName('/run/media/deck/Games', fakeRoot(t, { 'proc/mounts': MOUNTS })), 'SD card', 'built-in slot')
+})
+
+test('Disks: two SD cards go by their own names, so they can be told apart', (t) => {
+  const root = fakeRoot(t, { 'proc/mounts': '/dev/mmcblk0p1 /run/media/deck/A ext4 rw 0 0\n/dev/mmcblk1p1 /run/media/deck/B ext4 rw 0 0' })
+  assert.equal(sdCardName('/run/media/deck/A', root), null)
 })
