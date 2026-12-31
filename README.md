@@ -1,12 +1,14 @@
-# System Monitor for DeskThing
+# System Monitor for DeskThing (SteamOS)
 
-A live PC dashboard for the Spotify Car Thing running [DeskThing](https://deskthing.app). Made by **CutSmokey**.
+A live Steam Machine dashboard for the Spotify Car Thing running [DeskThing](https://deskthing.app).
+
+This is a SteamOS fork of [System Monitor](https://github.com/mohdbushnaq/deskthing-system-monitor) by **CutSmokey**, which is made for Windows PCs. This fork reads the sensors SteamOS provides and adds a Steam Machine theme. The screenshots below are from the original.
 
 ![Dark theme](docs/dark.png)
 
 ## Features
 
-**New in 2.0:** tap a tile on the Car Thing to change it, network totals from Windows' Data usage (24 h / 7 days / 30 days / total), and settings grouped by what they change.
+**New in 2.0:** tap a tile on the Car Thing to change it, and settings grouped by what they change.
 
 ![Tile picker](docs/tile-picker.png)
 
@@ -15,16 +17,16 @@ A live PC dashboard for the Spotify Car Thing running [DeskThing](https://deskth
   - CPU: load, temperature, 1-minute graph and per-core bars
   - Clock and date, with seconds
   - RAM
-  - Any disk on your PC
+  - Disks: `/home`, SD cards and external drives
   - GPU: load, temperature, VRAM and power
   - GPU memory
   - CPU temperature
-  - Network up and down, with Windows data-usage totals (24 h, 7 days, 30 days, total)
+  - Network up and down, with totals since boot
   - Fans
   - Claude usage: session, weekly and per-model (e.g. Fable) limits as rings
-  - CPU power and clock
+  - CPU clock (SteamOS doesn't let apps read CPU power, so that shows "—")
   - Uptime and PC name
-- **Themes:** dark, light, or auto (light by day and dark by night, at hours you choose).
+- **Themes:** Steam Machine, dark, light, or auto (light by day and dark by night, at hours you choose).
 - **Sizing:** separate sliders for text size, number size and graph size, plus an accent colour.
 - **Refresh rate:** from 0.25 s up to 5 s.
 - **3D preview:** a live 3D view of the dashboard in your browser at `http://localhost:8893/`. To open it, turn on *Open the 3D Car Thing preview after saving* in the app settings and press Save.
@@ -40,25 +42,18 @@ A live PC dashboard for the Spotify Car Thing running [DeskThing](https://deskth
 Settings are grouped and numbered in DeskThing:
 
 1. **Layout:** what each of the six tiles shows (or tap a tile on the Car Thing).
-2. **Look:** theme (dark / light / auto day-night), text, number and graph sizes, accent colour, amber/red thresholds.
+2. **Look:** theme (Steam Machine / dark / light / auto day-night), text, number and graph sizes, accent colour, amber/red thresholds.
 3. **CPU & clock:** GHz or temperature next to CPU %, core bars, model name, 12/24-hour clock.
-4. **Temperature:** CPU temperature source (LibreHardwareMonitor or Windows) and unit.
-5. **Network:** period for the download/upload totals.
+4. **Temperature:** Celsius or Fahrenheit.
+5. **Network:** totals count from the last boot.
 6. **Claude:** which rings, how often to check, and sign-in.
 7. **Refresh & preview:** refresh rate and the 3D preview.
 
 ## Install
 
-**From DeskThing**
-1. Open **Downloads**, then click the **+** tile (Add a Release).
-2. Paste this repository's URL: `https://github.com/mohdbushnaq/deskthing-system-monitor`
-3. Download it, then click **Initialize App**.
+There is no packaged release of this fork yet. [Build it](#build), then in DeskThing go to **Add App**, load the zip from `dist/` and click **Initialize App**.
 
-New versions then show up behind DeskThing's **Update** button.
-
-**From a file**
-1. Download `sysmon-vX.Y.Z.zip` from [Releases](https://github.com/mohdbushnaq/deskthing-system-monitor/releases/latest).
-2. In DeskThing, go to **Add App**, load the zip from file, then click **Initialize App**.
+It currently uses the same app ID as the original, so installing one replaces the other.
 
 ## Claude usage tile
 
@@ -69,20 +64,23 @@ The tile can sign in two ways (set under **Claude usage · sign-in**):
 
 Usage is checked every minute by default (30 seconds to 10 minutes in settings).
 
-## CPU temperature, fans and power
+## Where the readings come from
 
-Windows only exposes a rough motherboard thermal zone. For the real CPU package temperature, fan speeds and CPU power:
+Nothing extra to install: everything is read from the Linux kernel.
 
-1. Install [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) and run it as administrator.
-2. Turn on **Options → Remote Web Server** (port 8085).
-3. Leave **CPU temperature source** on *Auto*.
-
-GPU readings use NVIDIA's `nvidia-smi`, so other GPUs show "No NVIDIA GPU found".
+| Reading | Source |
+| --- | --- |
+| CPU temperature | `k10temp` |
+| GPU load, temperature, memory and power | `amdgpu` |
+| Fan | `steamdeck_hwmon` |
+| Network | `/proc/net/dev` |
+| Disks | `/home` and drives mounted under `/run/media` |
 
 ## Build
 
 ```bash
-npm install
+npm ci
+npm test
 npm run build   # writes dist/sysmon-vX.Y.Z.zip and dist/latest.json
 ```
 

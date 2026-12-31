@@ -148,8 +148,8 @@ function tileOptions(): { label: string; value: string }[] {
     { label: 'CPU temperature', value: 'cpuTemp' },
     ...drives().map((d) => ({ label: (WIN ? null : sdCardName(d)) ?? diskName(d), value: `disk:${d}` })),
     { label: 'Network up/down', value: 'net' },
-    { label: 'Fans (needs LibreHardwareMonitor)', value: 'fans' },
-    { label: 'CPU power & clock (needs LibreHardwareMonitor)', value: 'cpuPower' },
+    { label: WIN ? 'Fans (needs LibreHardwareMonitor)' : 'Fans', value: 'fans' },
+    { label: WIN ? 'CPU power & clock (needs LibreHardwareMonitor)' : 'CPU power & clock (SteamOS allows the clock only)', value: 'cpuPower' },
     { label: 'Claude usage (session, weekly, Fable)', value: 'claude' },
     { label: 'Uptime & PC name', value: 'uptime' },
     { label: 'Empty', value: 'none' }
@@ -236,22 +236,25 @@ function settingsDef(): Record<string, unknown> {
     clock24: bool('clock24', '3 · Clock · 24-hour time (off = AM/PM)', cfg.clock24, { version: '1.4.0' }),
 
     // ---------- 4 · Temperatures
-    tempSource: select(
-      'tempSource',
-      '4 · Temperature · CPU source',
-      cfg.tempSource,
-      [
-        { label: 'Auto (LibreHardwareMonitor, else Windows)', value: 'auto' },
-        { label: 'LibreHardwareMonitor only', value: 'lhm' },
-        { label: 'Windows thermal zone only', value: 'windows' },
-        { label: 'Off', value: 'off' }
-      ],
-      {
-        description:
-          'LibreHardwareMonitor gives the real CPU package temperature (run it as admin and turn on Options → Remote Web Server). The Windows thermal zone is a fixed motherboard value on many PCs.'
-      }
-    ),
-    lhmUrl: { id: 'lhmUrl', type: SETTING_TYPES.STRING, label: '4 · Temperature · LibreHardwareMonitor URL', value: cfg.lhmUrl },
+    // Linux reads the sensors directly, so there is no source to choose
+    ...(WIN && {
+      tempSource: select(
+        'tempSource',
+        '4 · Temperature · CPU source',
+        cfg.tempSource,
+        [
+          { label: 'Auto (LibreHardwareMonitor, else Windows)', value: 'auto' },
+          { label: 'LibreHardwareMonitor only', value: 'lhm' },
+          { label: 'Windows thermal zone only', value: 'windows' },
+          { label: 'Off', value: 'off' }
+        ],
+        {
+          description:
+            'LibreHardwareMonitor gives the real CPU package temperature (run it as admin and turn on Options → Remote Web Server). The Windows thermal zone is a fixed motherboard value on many PCs.'
+        }
+      ),
+      lhmUrl: { id: 'lhmUrl', type: SETTING_TYPES.STRING, label: '4 · Temperature · LibreHardwareMonitor URL', value: cfg.lhmUrl }
+    }),
     tempUnit: select('tempUnit', '4 · Temperature · unit', cfg.tempUnit, [
       { label: 'Celsius', value: 'C' },
       { label: 'Fahrenheit', value: 'F' }
@@ -862,9 +865,13 @@ async function readHw(): Promise<void> {
   if (hwBusy) return
   hwBusy = true
   try {
+    if (!WIN) {
+      hw = readHwmon() ?? { cpuTemp: null, cpuTempSource: null, cpuPower: null, cpuClock: null, fans: [] }
+      return
+    }
     const src = cfg.tempSource
     const wantsLhm = src === 'auto' || src === 'lhm' || shown().some((t) => t === 'fans' || t === 'cpuPower')
-    const lhm = wantsLhm ? (await readLhm()) ?? (WIN ? null : readHwmon()) : null
+    const lhm = wantsLhm ? await readLhm() : null
     let next: Hw = lhm ?? { cpuTemp: null, cpuTempSource: null, cpuPower: null, cpuClock: null, fans: [] }
     if (src === 'lhm' && !lhm?.cpuTemp) next = { ...next, cpuTemp: null, cpuTempSource: null }
     if ((src === 'windows' || (src === 'auto' && next.cpuTemp === null)) && needsCpuTemp()) {
@@ -1075,6 +1082,8 @@ const start = async (): Promise<void> => {
   try {
     await DeskThing.initSettings(settingsDef() as never)
     applySettings((await DeskThing.getSettings()) as never)
+    // Saved by earlier versions, but they only apply to Windows
+    if (!WIN) await DeskThing.deleteSettings(['tempSource', 'lhmUrl'])
     // Refresh the tile choices so newly attached drives show up, keeping the saved values
     await DeskThing.setSettings(settingsDef() as never)
   } catch (e) {

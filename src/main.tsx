@@ -477,7 +477,7 @@ function App() {
       const c = st.hw?.cpuTemp
       if (c == null)
         return (
-          <Missing key={key} label="CPU temp" icon="✦" why="Not available. Run LibreHardwareMonitor with its web server on, or pick another source in settings." />
+          <Missing key={key} label="CPU temp" icon="✦" why="CPU temperature sensor not found" />
         )
       return (
         <div className="tile" key={key}>
