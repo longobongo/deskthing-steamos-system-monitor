@@ -7,6 +7,7 @@ import http from 'node:http'
 import { execFile } from 'node:child_process'
 import { PREVIEW_HTML } from './preview'
 import { listDrives, readAmdGpu, readDisk, readHwmon, readNetCounters } from './linux'
+import { displayConfig } from './displayConfig'
 import { effectiveNetPeriod, type NetPeriod } from './netPeriod'
 import manifest from '../deskthing/manifest.json'
 
@@ -898,7 +899,7 @@ function broadcast(msg: Msg): void {
 
 const PROCESS_START = Date.now()
 let lastStats: Msg | null = null
-const configMsg = (): Msg => ({ request: 'config', payload: { ...cfg, version: manifest.version, tileOptions: tileOptions() } })
+const configMsg = (): Msg => ({ request: 'config', payload: { ...displayConfig(cfg), version: manifest.version, tileOptions: tileOptions() } })
 
 // ---- Changing a tile from the Car Thing (tap a tile, pick a new one)
 const SLOTS = ['leftTop', 'leftBottom', 'tile1', 'tile2', 'tile3', 'tile4'] as const
