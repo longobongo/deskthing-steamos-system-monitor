@@ -442,7 +442,7 @@ function App() {
     }
 
     if (kind === 'gpu') {
-      if (!st.gpu) return <Missing key={key} label="GPU" icon="▣" why="No NVIDIA GPU found" />
+      if (!st.gpu) return <Missing key={key} label="GPU" icon="▣" why="No AMD/NVIDIA GPU found" />
       return (
         <div className="tile" key={key}>
           <Head label="GPU" icon="▣" right={st.gpu.name} />
@@ -464,7 +464,7 @@ function App() {
     }
 
     if (kind === 'vram') {
-      if (!st.gpu) return <Missing key={key} label="VRAM" icon="▣" why="No NVIDIA GPU found" />
+      if (!st.gpu) return <Missing key={key} label="VRAM" icon="▣" why="No AMD/NVIDIA GPU found" />
       const v = pct(st.gpu.memUsed, st.gpu.memTotal)
       return <RingTile key={key} label="VRAM" icon="▣" right={`${gb(st.gpu.memTotal)} GB`} value={gb(st.gpu.memUsed)} unit="GB" sub={`${v}%`} load={v} />
     }
@@ -480,7 +480,7 @@ function App() {
           <Head
             label="CPU temp"
             icon="✦"
-            right={st.hw.cpuTempStuck ? 'not live' : st.hw.cpuTempSource === 'LibreHardwareMonitor' ? 'LHM' : st.hw.cpuTempSource ? 'Windows' : undefined}
+            right={st.hw.cpuTempStuck ? 'not live' : st.hw.cpuTempSource === 'LibreHardwareMonitor' ? 'LHM' : st.hw.cpuTempSource?.endsWith('Tctl') ? 'Tctl' : st.hw.cpuTempSource ? 'Windows' : undefined}
           />
           <div className="big">
             <span style={{ color: tempTone(c) }}>{temp(c)}</span>
@@ -495,7 +495,7 @@ function App() {
     if (kind.startsWith('disk:')) {
       const d = kind.slice(5)
       const disk = st.disks?.[d]
-      const name = d === '/' ? 'Disk /' : `Disk ${d}:`
+      const name = d === '/' || d === '/home' ? 'Disk /home' : `Disk ${d}:`
       if (!disk) return <Missing key={key} label={name} icon="◍" why="Drive not found" />
       const u = pct(disk.used, disk.total)
       return <RingTile key={key} label={name} icon="◍" right={`${gb(disk.total)} GB`} value={gb(disk.used)} unit="GB" sub={`${u}%`} load={u} />
@@ -533,7 +533,7 @@ function App() {
 
     if (kind === 'fans') {
       const fans = st.hw?.fans ?? []
-      if (!fans.length) return <Missing key={key} label="Fans" icon="✲" why="Needs LibreHardwareMonitor running with its web server on" />
+      if (!fans.length) return <Missing key={key} label="Fans" icon="✲" why="Sensor unavailable on Linux hwmon" />
       return (
         <div className="tile" key={key}>
           <Head label="Fans" icon="✲" />
@@ -553,7 +553,7 @@ function App() {
     if (kind === 'cpuPower') {
       const { cpuPower, cpuClock } = st.hw ?? {}
       if (cpuPower == null && cpuClock == null)
-        return <Missing key={key} label="CPU power" icon="ϟ" why="Needs LibreHardwareMonitor running with its web server on" />
+        return <Missing key={key} label="CPU power" icon="ϟ" why="Sensor unavailable on Linux hwmon" />
       return (
         <div className="tile" key={key}>
           <Head label="CPU power" icon="ϟ" />
@@ -634,7 +634,7 @@ function App() {
     if (kind === 'uptime') {
       return (
         <div className="tile" key={key}>
-          <Head label="This PC" icon="⌂" />
+          <Head label="SM" icon="⌂" />
           <div className="big mid">{st.host}</div>
           <div className="sub">up {upFor(st.uptime)}</div>
         </div>

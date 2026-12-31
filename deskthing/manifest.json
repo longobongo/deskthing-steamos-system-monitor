@@ -3,7 +3,7 @@
   "isWebApp": true,
   "isAudioSource": false,
   "requires": [],
-  "label": "System Monitor",
+  "label": "System Monitor (SteamOS)",
   "version": "2.0.1",
   "version_code": 11.0,
   "compatible_server": [
@@ -12,7 +12,7 @@
   "compatible_client": [
     11
   ],
-  "description": "A live PC dashboard for your Car Thing: CPU (load, GHz, cores), clock, RAM, disks, GPU, network with Windows data-usage totals, Claude usage, fans and power. Six tiles you can change by tapping them, light/dark/auto themes, adjustable sizes and a live 3D preview.",
+  "description": "SteamOS & AMD APU fork of DeskThing System Monitor: reads k10temp Tctl, amdgpu VRAM/power, steamdeck_hwmon fans, /proc/net/dev network speeds, and /home NVMe storage.",
   "author": "CutSmokey",
   "platforms": [
     "windows",

@@ -6,6 +6,8 @@ import path from 'node:path'
 import http from 'node:http'
 import { execFile } from 'node:child_process'
 import { PREVIEW_HTML } from './preview'
+import { listDrives, readAmdGpu, readDisk, readHwmon, readNetCounters } from './linux'
+import { effectiveNetPeriod, type NetPeriod } from './netPeriod'
 import manifest from '../deskthing/manifest.json'
 
 // DeskThing starts app servers with a nearly empty environment (no PATH, SystemRoot, ProgramFiles).
@@ -72,7 +74,7 @@ type Cfg = {
   claudeSessionKey: string
   claudeWindows: string[]
   claudeEvery: number
-  netPeriod: '24h' | '7d' | '30d' | 'total' | 'boot'
+  netPeriod: NetPeriod
   tapToChange: boolean
   tempSource: 'auto' | 'lhm' | 'windows' | 'off'
   lhmUrl: string
@@ -103,7 +105,7 @@ const DEFAULT: Cfg = {
   claudeSessionKey: '',
   claudeWindows: ['session', 'weekly', 'model'],
   claudeEvery: 60,
-  netPeriod: '30d',
+  netPeriod: effectiveNetPeriod('30d', WIN),
   tapToChange: true,
   tempSource: 'auto',
   lhmUrl: 'http://localhost:8085/data.json',
@@ -120,7 +122,7 @@ const LAYOUT_VERSION = '1.3.0'
 const PREVIEW_PORT = 8893
 
 function drives(): string[] {
-  if (!WIN) return ['/']
+  if (!WIN) return listDrives()
   const found: string[] = []
   for (let c = 67; c <= 90; c++) {
     const L = String.fromCharCode(c)
@@ -257,14 +259,21 @@ function settingsDef(): Record<string, unknown> {
       'netPeriod',
       '5 · Network · totals for',
       cfg.netPeriod,
-      [
-        { label: 'Last 24 hours', value: '24h' },
-        { label: 'Last 7 days', value: '7d' },
-        { label: 'Last 30 days', value: '30d' },
-        { label: 'Total (everything Windows still keeps)', value: 'total' },
-        { label: 'Since Windows started', value: 'boot' }
-      ],
-      { version: '2.0.0', description: 'Read from Windows (the same figures as Settings → Network & internet → Data usage), all networks added together.' }
+      WIN
+        ? [
+            { label: 'Last 24 hours', value: '24h' },
+            { label: 'Last 7 days', value: '7d' },
+            { label: 'Last 30 days', value: '30d' },
+            { label: 'Total (everything Windows still keeps)', value: 'total' },
+            { label: 'Since Windows started', value: 'boot' }
+          ]
+        : [{ label: 'Since boot', value: 'boot' }],
+      {
+        version: '2.0.0',
+        description: WIN
+          ? 'Read from Windows (the same figures as Settings → Network & internet → Data usage), all networks added together.'
+          : 'Linux counts traffic since the last boot, all networks added together.'
+      }
     ),
 
     // ---------- 6 · Claude usage
@@ -367,7 +376,7 @@ function applySettings(s: Record<string, { value?: unknown }> | null | undefined
     claudeSessionKey: typeof v('claudeSessionKey') === 'string' ? (v('claudeSessionKey') as string).trim() : '',
     claudeWindows: Array.isArray(v('claudeWindows')) ? (v('claudeWindows') as string[]) : DEFAULT.claudeWindows,
     claudeEvery: Math.min(600, Math.max(30, n('claudeEvery'))),
-    netPeriod: oneOf('netPeriod', ['24h', '7d', '30d', 'total', 'boot']),
+    netPeriod: effectiveNetPeriod(oneOf('netPeriod', ['24h', '7d', '30d', 'total', 'boot']), WIN),
     tapToChange: bool('tapToChange'),
     tempSource: oneOf('tempSource', ['auto', 'lhm', 'windows', 'off']),
     lhmUrl: str('lhmUrl'),
@@ -397,7 +406,7 @@ function cpuLoad(): { total: number; cores: number[] } {
   return { total: totalAll ? Math.round(100 * (1 - idleAll / totalAll)) : 0, cores }
 }
 
-// ================================================================ GPU (NVIDIA)
+// ================================================================ GPU (AMD on Linux, otherwise NVIDIA)
 type Gpu = { name: string; use: number; temp: number; memUsed: number; memTotal: number; power: number | null }
 let gpu: Gpu | null = null
 const SMI = [...(WIN ? [path.join(SYS32, 'nvidia-smi.exe')] : []), 'nvidia-smi']
@@ -412,6 +421,11 @@ async function readGpu(): Promise<void> {
   }
 }
 async function readGpuOnce(): Promise<void> {
+  const amd = WIN ? null : readAmdGpu()
+  if (amd) {
+    gpu = amd
+    return
+  }
   const out = await run(SMI, [
     '--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw',
     '--format=csv,noheader,nounits'
@@ -522,7 +536,7 @@ async function readNetTotals(): Promise<void> {
 const NETSTAT = [...(WIN ? [path.join(SYS32, 'netstat.exe')] : []), 'netstat']
 let netBusy = false
 async function readNet(): Promise<void> {
-  if (!WIN || netBusy) return
+  if (netBusy) return
   netBusy = true
   try {
     await readNetOnce()
@@ -530,7 +544,21 @@ async function readNet(): Promise<void> {
     netBusy = false
   }
 }
+// Speeds are the difference between two counter readings
+function updateNet(rx: number, tx: number, totals: { down: number; up: number } | null): void {
+  const at = Date.now()
+  if (lastNet && at > lastNet.at && rx >= lastNet.rx && tx >= lastNet.tx) {
+    const s = (at - lastNet.at) / 1000
+    net = { down: (rx - lastNet.rx) / s, up: (tx - lastNet.tx) / s, totalDown: totals?.down ?? null, totalUp: totals?.up ?? null }
+  }
+  lastNet = { rx, tx, at }
+}
 async function readNetOnce(): Promise<void> {
+  if (!WIN) {
+    const counters = readNetCounters()
+    if (counters) updateNet(counters.rx, counters.tx, { down: counters.rx, up: counters.tx })
+    return
+  }
   const out = await run(NETSTAT, ['-e'])
   if (!out) return
   const row = out
@@ -538,25 +566,22 @@ async function readNetOnce(): Promise<void> {
     .map((l) => l.trim().split(/\s+/))
     .find((p) => p.length >= 3 && /^\d+$/.test(p[p.length - 1]) && /^\d+$/.test(p[p.length - 2]))
   if (!row) return
-  const rx = Number(row[row.length - 2])
-  const tx = Number(row[row.length - 1])
-  const at = Date.now()
-  if (lastNet && at > lastNet.at && rx >= lastNet.rx && tx >= lastNet.tx) {
-    const s = (at - lastNet.at) / 1000
-    const tot = periodTotals()
-    net = { down: (rx - lastNet.rx) / s, up: (tx - lastNet.tx) / s, totalDown: tot?.down ?? null, totalUp: tot?.up ?? null }
-  }
-  lastNet = { rx, tx, at }
+  updateNet(Number(row[row.length - 2]), Number(row[row.length - 1]), periodTotals())
 }
 
 // ================================================================ Disks
 function readDisks(): Record<string, { used: number; total: number }> {
   const out: Record<string, { used: number; total: number }> = {}
+  if (!WIN) {
+    const home = readDisk('/home')
+    if (home) out['/'] = out['/home'] = home
+    return out
+  }
   for (const t of shown()) {
     if (!t.startsWith('disk:')) continue
     const d = t.slice(5)
     try {
-      const s = fs.statfsSync(WIN ? `${d}:\\` : d === '/' ? '/' : d)
+      const s = fs.statfsSync(`${d}:\\`)
       const total = s.blocks * s.bsize
       out[d] = { used: total - s.bavail * s.bsize, total }
     } catch {
@@ -835,7 +860,7 @@ async function readHw(): Promise<void> {
   try {
     const src = cfg.tempSource
     const wantsLhm = src === 'auto' || src === 'lhm' || shown().some((t) => t === 'fans' || t === 'cpuPower')
-    const lhm = wantsLhm ? await readLhm() : null
+    const lhm = wantsLhm ? (await readLhm()) ?? (WIN ? null : readHwmon()) : null
     let next: Hw = lhm ?? { cpuTemp: null, cpuTempSource: null, cpuPower: null, cpuClock: null, fans: [] }
     if (src === 'lhm' && !lhm?.cpuTemp) next = { ...next, cpuTemp: null, cpuTempSource: null }
     if ((src === 'windows' || (src === 'auto' && next.cpuTemp === null)) && needsCpuTemp()) {
