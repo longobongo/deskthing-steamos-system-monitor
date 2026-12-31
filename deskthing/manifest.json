@@ -1,10 +1,10 @@
 {
-  "id": "sysmon",
+  "id": "sysmon-steamos",
   "isWebApp": true,
   "isAudioSource": false,
   "requires": [],
   "label": "System Monitor (SteamOS)",
-  "version": "2.0.1",
+  "version": "1.0.0",
   "version_code": 11.0,
   "compatible_server": [
     11
@@ -19,8 +19,8 @@
     "mac",
     "linux"
   ],
-  "homepage": "https://github.com/mohdbushnaq/deskthing-system-monitor",
-  "repository": "https://github.com/mohdbushnaq/deskthing-system-monitor",
+  "homepage": "https://github.com/longobongo/deskthing-steamos-system-monitor",
+  "repository": "https://github.com/longobongo/deskthing-steamos-system-monitor",
   "tags": [
     "utility",
     "monitor"

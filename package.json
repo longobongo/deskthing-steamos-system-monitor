@@ -1,7 +1,7 @@
 {
-  "name": "sysmon",
+  "name": "sysmon-steamos",
   "private": true,
-  "version": "2.0.1",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "build": "npx @deskthing/cli package",
@@ -28,7 +28,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/mohdbushnaq/deskthing-system-monitor.git"
+    "url": "https://github.com/longobongo/deskthing-steamos-system-monitor.git"
   },
   "author": "CutSmokey",
   "license": "MIT",

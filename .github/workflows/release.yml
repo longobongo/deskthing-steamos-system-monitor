@@ -32,5 +32,5 @@ jobs:
           fi
           gh release create "$tag" dist/sysmon-*.zip dist/latest.json \
             --target "${GITHUB_SHA}" \
-            --title "System Monitor $tag" \
+            --title "System Monitor (SteamOS) $tag" \
             --notes-file .github/release-notes.md

@@ -53,7 +53,7 @@ Settings are grouped and numbered in DeskThing:
 
 There is no packaged release of this fork yet. [Build it](#build), then in DeskThing go to **Add App**, load the zip from `dist/` and click **Initialize App**.
 
-It currently uses the same app ID as the original, so installing one replaces the other.
+It has its own app ID (`sysmon-steamos`), so it installs alongside the original instead of replacing it. Run only one at a time: both use port 8893 for the preview.
 
 ## Claude usage tile
 
@@ -81,7 +81,7 @@ Nothing extra to install: everything is read from the Linux kernel.
 ```bash
 npm ci
 npm test
-npm run build   # writes dist/sysmon-vX.Y.Z.zip and dist/latest.json
+npm run build   # writes dist/sysmon-steamos-vX.Y.Z.zip and dist/latest.json
 ```
 
 To release: bump `version` in `deskthing/manifest.json` and `package.json`, then push to `main`. GitHub Actions builds the app and publishes release `vX.Y.Z` with the zip and `latest.json`, which DeskThing uses for its Update button.
