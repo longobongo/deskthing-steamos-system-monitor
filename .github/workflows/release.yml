@@ -20,6 +20,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # A failing test stops the job here, so nothing is built or published.
+      - run: npm test
       - run: npm run build
       - name: Publish release for the manifest version
         env:
